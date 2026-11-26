@@ -414,6 +414,25 @@ app.post("/api/external-order", (req, res) => {
 // ==========================
 // SCREEN HTML
 // ==========================
+const IDLE_VIDEO_HTML = `<template id="idle-video-template">
+  <iframe title="YouTube"
+    style="position:fixed;top:0;left:0;width:100%;height:100%;border:0;background:#000;z-index:10000"
+    allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"
+    src="https://www.youtube.com/embed/cGxt4JqzrNw?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=cGxt4JqzrNw&amp;playsinline=1&amp;fs=0"></iframe>
+</template>
+<div id="idle-video"></div>
+<script>
+function setIdleVideo(visible){
+  var host = document.getElementById("idle-video");
+  if (visible && !host.firstChild){
+    var template = document.getElementById("idle-video-template");
+    host.appendChild(document.importNode(template.content.firstElementChild, true));
+  } else if (!visible && host.firstChild){
+    host.textContent = "";
+  }
+}
+</script>`;
+
 function screenHtml() {
   const categoryByDish = {};
 
@@ -689,6 +708,7 @@ function screenHtml() {
   </style>
 </head>
 <body>
+${IDLE_VIDEO_HTML}
   <button class="language-button" id="language-button" type="button" aria-label="Switch language">ไทย</button>
 
   <main class="stage">
@@ -710,6 +730,8 @@ function screenHtml() {
   var currentLanguage = localStorage.getItem("kitchen-language") === "th" ? "th" : "ru";
   var currentOrders = [];
   var lastSignature = "";
+  var nextPoll = 0;
+  var lastHandledPoll = 0;
   var CATEGORY_BY_DISH = ${JSON.stringify(categoryByDish)};
 
   var CATEGORY_BY_DISH_NORMALIZED = {};
@@ -1001,13 +1023,18 @@ function screenHtml() {
   }
 
   function poll(){
+    var pollId = ++nextPoll;
     requestJson("GET", "/api/orders", function(error, data){
-      if (error){
+      if (pollId <= lastHandledPoll) return;
+      lastHandledPoll = pollId;
+      if (error || !Array.isArray(data)){
+        setIdleVideo(false);
         statusNode.textContent = UI[currentLanguage].apiError;
         return;
       }
 
-      var list = Array.isArray(data) ? data : [];
+      var list = data;
+      setIdleVideo(list.length === 0);
       var nextSignature = signature(list);
 
       if (nextSignature !== lastSignature){
@@ -1037,6 +1064,9 @@ function screenHtml() {
       });
       lastSignature = signature(currentOrders);
       render();
+      // A poll started before deletion may still contain the removed order.
+      lastHandledPoll = nextPoll;
+      poll();
     });
   }
 
@@ -1207,16 +1237,6 @@ h1{
   50%{box-shadow:0 0 30px rgba(0,255,102,.55)}
   100%{box-shadow:0 0 0 rgba(0,255,102,0)}
 }
-.empty{
-  min-height:120px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  color:var(--muted);
-  font-size:clamp(20px,2vw,30px);
-  font-weight:900;
-  text-align:center;
-}
 .ticker{
   position:fixed;
   left:0;
@@ -1262,6 +1282,7 @@ h1{
 </style>
 </head>
 <body>
+${IDLE_VIDEO_HTML}
 <div class="wrap">
   <header>
     <div>
@@ -1295,6 +1316,8 @@ h1{
 
   var currentOrders = [];
   var lastSignature = "";
+  var nextPoll = 0;
+  var lastHandledPoll = 0;
 
   function esc(value){
     return String(value == null ? "" : value)
@@ -1343,11 +1366,6 @@ h1{
 
   function render(){
     ordersNode.innerHTML = "";
-
-    if (!currentOrders.length){
-      ordersNode.innerHTML = '<div class="empty">No active orders</div>';
-      return;
-    }
 
     for (var i = 0; i < currentOrders.length; i++){
       if (currentOrders[i]) ordersNode.appendChild(makeRow(currentOrders[i]));
@@ -1407,7 +1425,7 @@ h1{
 
         if (xhr.status >= 200 && xhr.status < 300){
           try{
-            callback(null, JSON.parse(xhr.responseText || "[]"));
+            callback(null, JSON.parse(xhr.responseText));
           }catch(error){
             callback(error);
           }
@@ -1427,21 +1445,25 @@ h1{
   }
 
   function poll(){
+    var pollId = ++nextPoll;
     requestOrders(function(error, data){
-      if (error){
+      if (pollId <= lastHandledPoll) return;
+      lastHandledPoll = pollId;
+      if (error || !Array.isArray(data)){
+        setIdleVideo(false);
         statusNode.textContent = "Offline / API error";
         return;
       }
 
       var now = Date.now();
-      var list = Array.isArray(data) ? data : [];
 
       // Сервер уже удаляет заказ через 5 минут после READY.
       // Дополнительная фильтрация защищает экран от задержки обновления.
-      list = list.filter(function(order){
+      var list = data.filter(function(order){
         var expiresAt = Number(order.expiresAt || (Number(order.endsAt || 0) + 5 * 60 * 1000));
         return !expiresAt || expiresAt > now;
       });
+      setIdleVideo(list.length === 0);
 
       var nextSignature = signature(list);
 
