@@ -4,6 +4,7 @@
 // Webhook: /tg/<WEBHOOK_SECRET>
 
 import express from "express";
+import installIdleVideo from "./idle-youtube.cjs";
 import http from "http";
 import https from "https";
 import crypto from "crypto";
@@ -238,6 +239,7 @@ function deleteKitchenOrder(orderId) {
 // SERVER
 // ==========================
 const app = express();
+installIdleVideo(app);
 
 app.use(express.json({ limit: "5mb" }));
 
@@ -414,24 +416,8 @@ app.post("/api/external-order", (req, res) => {
 // ==========================
 // SCREEN HTML
 // ==========================
-const IDLE_VIDEO_HTML = `<template id="idle-video-template">
-  <iframe title="YouTube"
-    style="position:fixed;top:0;left:0;width:100%;height:100%;border:0;background:#000;z-index:10000"
-    allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"
-    src="https://www.youtube.com/embed/cGxt4JqzrNw?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=cGxt4JqzrNw&amp;playsinline=1&amp;fs=0"></iframe>
-</template>
-<div id="idle-video"></div>
-<script>
-function setIdleVideo(visible){
-  var host = document.getElementById("idle-video");
-  if (visible && !host.firstChild){
-    var template = document.getElementById("idle-video-template");
-    host.appendChild(document.importNode(template.content.firstElementChild, true));
-  } else if (!visible && host.firstChild){
-    host.textContent = "";
-  }
-}
-</script>`;
+const IDLE_VIDEO_HTML = `<div id="idle-video"></div>
+<script src="/idle-youtube.js"></script>`;
 
 function screenHtml() {
   const categoryByDish = {};
